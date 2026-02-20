@@ -5,6 +5,7 @@
 const struct scrcpy_options scrcpy_options_default = {
     .serial = NULL,
     .crop = NULL,
+    .frame_sink = NULL,
     .record_filename = NULL,
     .window_title = NULL,
     .push_target = NULL,

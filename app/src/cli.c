@@ -46,6 +46,7 @@ enum {
     OPT_V4L2_SINK,
     OPT_VIDEO_BUFFER,
     OPT_V4L2_BUFFER,
+    OPT_FRAME_SINK,
     OPT_TUNNEL_HOST,
     OPT_TUNNEL_PORT,
     OPT_NO_CLIPBOARD_AUTOSYNC,
@@ -408,6 +409,14 @@ static const struct sc_option options[] = {
         .longopt = "force-adb-forward",
         .text = "Do not attempt to use \"adb reverse\" to connect to the "
                 "device.",
+    },
+    {
+        .longopt_id = OPT_FRAME_SINK,
+        .longopt = "frame-sink",
+        .argdesc = "shm:<name>",
+        .text = "Export decoded video frames to a named shared memory sink.\n"
+                "This option is only available on Windows.\n"
+                "The output format is I420 (YUV420P).",
     },
     {
         .shortopt = 'G',
@@ -2018,6 +2027,25 @@ parse_port(const char *optarg, uint16_t *port) {
     return true;
 }
 
+static bool
+parse_frame_sink(const char *optarg, const char **name) {
+    static const char prefix[] = "shm:";
+    size_t prefix_len = ARRAY_LEN(prefix) - 1;
+    if (strncmp(optarg, prefix, prefix_len)) {
+        LOGE("Unsupported frame sink: %s (expected shm:<name>)", optarg);
+        return false;
+    }
+
+    const char *shm_name = optarg + prefix_len;
+    if (!*shm_name) {
+        LOGE("Shared memory sink name may not be empty");
+        return false;
+    }
+
+    *name = shm_name;
+    return true;
+}
+
 static enum sc_record_format
 guess_record_format(const char *filename) {
     const char *dot = strrchr(filename, '.');
@@ -2771,6 +2799,16 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_FORCE_ADB_FORWARD:
                 opts->force_adb_forward = true;
                 break;
+            case OPT_FRAME_SINK:
+#ifdef _WIN32
+                if (!parse_frame_sink(optarg, &opts->frame_sink)) {
+                    return false;
+                }
+                break;
+#else
+                LOGE("--frame-sink is only supported on Windows.");
+                return false;
+#endif
             case OPT_DISABLE_SCREENSAVER:
                 opts->disable_screensaver = true;
                 break;
@@ -3040,6 +3078,7 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
 
     bool otg = false;
     bool v4l2 = false;
+    bool frame_sink = !!opts->frame_sink;
 #ifdef HAVE_USB
     otg = opts->otg;
 #endif
@@ -3065,8 +3104,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
     }
 
     if (opts->video && !opts->video_playback && !opts->record_filename
-            && !v4l2) {
-        LOGI("No video playback, no recording, no V4L2 sink: video disabled");
+            && !v4l2 && !frame_sink) {
+        LOGI("No video playback, no recording, no V4L2 sink, no frame sink: "
+             "video disabled");
         opts->video = false;
     }
 
@@ -3139,6 +3179,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         return false;
     }
 #endif
+
+    if (frame_sink && !opts->video) {
+        LOGE("Frame sink requires video capture, but --no-video was set.");
+        return false;
+    }
 
     if (opts->control && opts->video_source == SC_VIDEO_SOURCE_DISPLAY) {
         if (opts->keyboard_input_mode == SC_KEYBOARD_INPUT_MODE_AUTO) {

@@ -83,6 +83,7 @@ conf = configuration_data()
 if host_machine.system() == 'windows'
     windows = import('windows')
     src += [
+        'src/frame_sink_shm.c',
         'src/util/command.c',
         'src/sys/win/file.c',
         'src/sys/win/process.c',

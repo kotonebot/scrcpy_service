@@ -20,6 +20,9 @@
 #include "demuxer.h"
 #include "events.h"
 #include "file_pusher.h"
+#ifdef _WIN32
+# include "frame_sink_shm.h"
+#endif
 #include "hwdec.h"
 #include "keyboard_sdk.h"
 #include "mouse_sdk.h"
@@ -65,6 +68,9 @@ struct scrcpy {
 #ifdef HAVE_V4L2
     struct sc_v4l2_sink v4l2_sink;
     struct sc_video_regulator v4l2_regulator;
+#endif
+#ifdef _WIN32
+    struct sc_frame_sink_shm frame_sink_shm;
 #endif
     struct sc_controller controller;
     struct sc_file_pusher file_pusher;
@@ -401,6 +407,9 @@ scrcpy(struct scrcpy_options *options) {
     bool v4l2_regulator_initialized = false;
 #endif
     bool video_regulator_initialized = false;
+#ifdef _WIN32
+    bool frame_sink_initialized = false;
+#endif
     bool video_demuxer_started = false;
     bool audio_demuxer_started = false;
     bool hwdec_initialized = false;
@@ -854,6 +863,9 @@ aoa_complete:
 #ifdef HAVE_V4L2
     needs_video_decoder |= !!options->v4l2_device;
 #endif
+#ifdef _WIN32
+    needs_video_decoder |= !!options->frame_sink;
+#endif
     if (needs_video_decoder) {
         struct sc_screen *screen = options->video_playback ? &s->screen : NULL;
         assert(!screen || screen_initialized);
@@ -959,6 +971,19 @@ aoa_complete:
         sc_frame_source_add_sink(src, &s->v4l2_sink.frame_sink);
 
         v4l2_sink_initialized = true;
+    }
+#endif
+
+#ifdef _WIN32
+    if (options->frame_sink) {
+        bool ok = sc_frame_sink_shm_init(&s->frame_sink_shm, options->frame_sink);
+        if (!ok) {
+            goto end;
+        }
+
+        sc_frame_source_add_sink(&s->video_decoder.frame_source,
+                                 &s->frame_sink_shm.frame_sink);
+        frame_sink_initialized = true;
     }
 #endif
 
@@ -1135,6 +1160,12 @@ end:
     }
     if (v4l2_sink_initialized) {
         sc_v4l2_sink_destroy(&s->v4l2_sink);
+    }
+#endif
+
+#ifdef _WIN32
+    if (frame_sink_initialized) {
+        sc_frame_sink_shm_destroy(&s->frame_sink_shm);
     }
 #endif
 
