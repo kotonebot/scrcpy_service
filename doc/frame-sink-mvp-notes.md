@@ -9,6 +9,7 @@ The goal is low-latency latest-frame access for Python automation while keeping 
 - Client exports decoded video frames (I420/YUV420P) into a shared memory ring buffer
 - Non-blocking writer behavior (drop old, keep latest)
 - Existing control channel remains unchanged (touch/keyboard/text through scrcpy controller)
+- New CLI option: `--control-tcp-port <port>` to expose local control bridge for Python scripts
 
 ## Shared Memory Format (MVP)
 - Header contains:
@@ -40,6 +41,27 @@ Optional preview:
 python tools/test_frame_sink_shm.py --name test --show
 ```
 
+### Enable control bridge and send commands from Python
+Start scrcpy:
+```bash
+scrcpy.exe --frame-sink shm:test --control-tcp-port 27184 --no-window --no-video-playback
+```
+
+Tap:
+```bash
+python tools/scrcpy_control_client.py --port 27184 tap --x 500 --y 1200 --w 1080 --h 2400
+```
+
+Inject text:
+```bash
+python tools/scrcpy_control_client.py --port 27184 text --value \"hello\"
+```
+
+Send keycode (HOME=3):
+```bash
+python tools/scrcpy_control_client.py --port 27184 key --code 3 --mode click
+```
+
 ## Build (Docker, win64)
 Recommended (short command, builds from local source directly):
 ```powershell
@@ -60,13 +82,17 @@ docker run --rm -v F:/scrcpy:/src -v F:/scrcpy/dist:/dist scrcpy-windows-local 6
 - `app/src/options.c`
 - `app/src/cli.c`
 - `app/src/scrcpy.c`
+- `app/src/control_bridge.h` (new)
+- `app/src/control_bridge.c` (new)
 - `app/src/frame_sink_shm.h` (new)
 - `app/src/frame_sink_shm.c` (new)
 - `app/meson.build`
 - `app/tests/test_cli.c`
 - `tools/test_frame_sink_shm.py` (new)
+- `tools/scrcpy_control_client.py` (new)
 
 ## Notes
 - `--frame-sink` is Windows-only in MVP.
 - `--frame-sink` requires video capture enabled.
 - No server/protocol changes were made.
+- `--control-tcp-port` requires control enabled (do not use `--no-control`).

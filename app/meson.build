@@ -10,6 +10,7 @@ src = [
     'src/clock.c',
     'src/compat.c',
     'src/control_msg.c',
+    'src/control_bridge.c',
     'src/controller.c',
     'src/decoder.c',
     'src/demuxer.c',

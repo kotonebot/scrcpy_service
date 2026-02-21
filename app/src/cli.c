@@ -47,6 +47,7 @@ enum {
     OPT_VIDEO_BUFFER,
     OPT_V4L2_BUFFER,
     OPT_FRAME_SINK,
+    OPT_CONTROL_TCP_PORT,
     OPT_TUNNEL_HOST,
     OPT_TUNNEL_PORT,
     OPT_NO_CLIPBOARD_AUTOSYNC,
@@ -409,6 +410,16 @@ static const struct sc_option options[] = {
         .longopt = "force-adb-forward",
         .text = "Do not attempt to use \"adb reverse\" to connect to the "
                 "device.",
+    },
+    {
+        .longopt_id = OPT_CONTROL_TCP_PORT,
+        .longopt = "control-tcp-port",
+        .argdesc = "port",
+        .text = "Expose a local TCP bridge for control injection from external "
+                "scripts.\n"
+                "The bridge listens on 127.0.0.1:<port> and forwards commands "
+                "to the existing scrcpy control channel.\n"
+                "Protocol supports touch, keycode and text commands.",
     },
     {
         .longopt_id = OPT_FRAME_SINK,
@@ -2669,6 +2680,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                     return false;
                 }
                 break;
+            case OPT_CONTROL_TCP_PORT:
+                if (!parse_port(optarg, &opts->control_tcp_port)) {
+                    return false;
+                }
+                break;
             case 'n':
                 opts->control = false;
                 break;
@@ -3545,6 +3561,10 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
     }
 
     if (!opts->control) {
+        if (opts->control_tcp_port) {
+            LOGE("--control-tcp-port requires control enabled");
+            return false;
+        }
         if (opts->turn_screen_off) {
             LOGE("Cannot request to turn screen off if control is disabled");
             return false;

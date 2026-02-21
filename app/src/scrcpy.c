@@ -15,6 +15,7 @@
 #endif
 
 #include "audio_player.h"
+#include "control_bridge.h"
 #include "controller.h"
 #include "decoder.h"
 #include "demuxer.h"
@@ -73,6 +74,7 @@ struct scrcpy {
     struct sc_frame_sink_shm frame_sink_shm;
 #endif
     struct sc_controller controller;
+    struct sc_control_bridge control_bridge;
     struct sc_file_pusher file_pusher;
 #ifdef HAVE_USB
     struct sc_usb usb;
@@ -425,6 +427,8 @@ scrcpy(struct scrcpy_options *options) {
 #endif
     bool controller_initialized = false;
     bool controller_started = false;
+    bool control_bridge_initialized = false;
+    bool control_bridge_started = false;
     bool screen_initialized = false;
     bool timeout_initialized = false;
     bool timeout_started = false;
@@ -816,6 +820,22 @@ aoa_complete:
             goto end;
         }
         controller_started = true;
+
+        if (options->control_tcp_port) {
+            bool ok = sc_control_bridge_init(&s->control_bridge, &s->controller,
+                                             options->control_tcp_port);
+            if (!ok) {
+                goto end;
+            }
+            control_bridge_initialized = true;
+
+            ok = sc_control_bridge_start(&s->control_bridge);
+            if (!ok) {
+                LOGE("Could not start control bridge");
+                goto end;
+            }
+            control_bridge_started = true;
+        }
     }
 
     // There is a controller if and only if control is enabled
@@ -1082,6 +1102,9 @@ end:
         sc_usb_stop(&s->usb);
     }
 #endif
+    if (control_bridge_started) {
+        sc_control_bridge_stop(&s->control_bridge);
+    }
     if (controller_started) {
         sc_controller_stop(&s->controller);
     }
@@ -1214,7 +1237,13 @@ end:
     }
 
     if (controller_started) {
+        if (control_bridge_started) {
+            sc_control_bridge_join(&s->control_bridge);
+        }
         sc_controller_join(&s->controller);
+    }
+    if (control_bridge_initialized) {
+        sc_control_bridge_destroy(&s->control_bridge);
     }
     if (controller_initialized) {
         sc_controller_destroy(&s->controller);

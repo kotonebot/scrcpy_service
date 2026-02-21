@@ -48,6 +48,7 @@ static void test_options(void) {
         "--always-on-top",
         "--video-bit-rate", "5M",
         "--crop", "100:200:300:400",
+        "--control-tcp-port", "27184",
         "--fullscreen",
 #ifdef _WIN32
         "--frame-sink", "shm:test",
@@ -79,6 +80,7 @@ static void test_options(void) {
     assert(opts->always_on_top);
     assert(opts->video_bit_rate == 5000000);
     assert(!strcmp(opts->crop, "100:200:300:400"));
+    assert(opts->control_tcp_port == 27184);
     assert(opts->fullscreen);
 #ifdef _WIN32
     assert(!strcmp(opts->frame_sink, "test"));
@@ -147,6 +149,23 @@ static void test_invalid_frame_sink(void) {
 #endif
 }
 
+static void test_invalid_control_tcp_without_control(void) {
+    struct scrcpy_cli_args args = {
+        .opts = scrcpy_options_default,
+        .help = false,
+        .version = false,
+    };
+
+    char *argv[] = {
+        "scrcpy",
+        "--no-control",
+        "--control-tcp-port", "27184",
+    };
+
+    bool ok = scrcpy_parse_args(&args, ARRAY_LEN(argv), argv);
+    assert(!ok);
+}
+
 static void test_parse_shortcut_mods(void) {
     uint8_t mods;
     bool ok;
@@ -184,6 +203,7 @@ int main(int argc, char *argv[]) {
     test_options();
     test_options2();
     test_invalid_frame_sink();
+    test_invalid_control_tcp_without_control();
     test_parse_shortcut_mods();
     return 0;
 }
