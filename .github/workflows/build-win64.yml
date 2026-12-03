@@ -22,11 +22,23 @@ jobs:
       - name: Build custom win64
         run: release/build_windows.sh 64
 
+      - name: Add scrcpy-server
+        run: |
+          # The server is a platform-independent Java artifact. The fork does
+          # not modify it, so use the official build matching the client version.
+          curl -fL -o release/work/build-win64/dist/scrcpy-server \
+            https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-server-v5.0.1
+          test -s release/work/build-win64/dist/scrcpy-server
+
       - name: Verify output files
         run: |
-          test -f release/work/build-win64/dist/scrcpy.exe
-          test -f release/work/build-win64/dist/avcodec-61.dll
-          test -f release/work/build-win64/dist/adb.exe
+          DIST=release/work/build-win64/dist
+          test -f "$DIST/scrcpy.exe"
+          test -f "$DIST/adb.exe"
+          test -f "$DIST/scrcpy-server"
+          # FFmpeg DLL names carry the ABI version (e.g. avcodec-61.dll on
+          # FFmpeg 7, avcodec-62.dll on FFmpeg 9), so avoid hardcoding it.
+          compgen -G "$DIST/avcodec-*.dll" > /dev/null
 
       - name: Upload win64 artifact
         uses: actions/upload-artifact@v4

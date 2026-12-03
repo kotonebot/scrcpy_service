@@ -3161,12 +3161,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 return false;
             }
             opts->hwdec_mode = SC_HWDEC_MODE_DISABLED;
-        } else if (v4l2) {
+        } else if (v4l2 || frame_sink) {
             if (opts->hwdec_mode != SC_HWDEC_MODE_AUTO) {
-                LOGE("Hardware decoding is not compatible with V4L2");
+                LOGE("Hardware decoding is not compatible with V4L2 or frame sink");
                 return false;
             }
-            LOGI("V4L2 sink enabled, hardware decoding disabled");
+            LOGI("%s sink enabled, hardware decoding disabled",
+                 v4l2 ? "V4L2" : "Frame");
             opts->hwdec_mode = SC_HWDEC_MODE_DISABLED;
         }
     }

@@ -319,25 +319,23 @@ sc_frame_sink_shm_close(struct sc_frame_sink_shm *sink) {
 
 static bool
 sc_frame_sink_shm_push(struct sc_frame_sink_shm *sink, const AVFrame *frame) {
-    bool previous_skipped;
-    bool ok = sc_frame_buffer_push(&sink->fb, frame, &previous_skipped);
-    if (!ok) {
+    if (!sc_frame_buffer_push(&sink->fb, frame)) {
         return false;
     }
 
-    if (!previous_skipped) {
-        sc_mutex_lock(&sink->mutex);
-        sink->has_frame = true;
-        sc_cond_signal(&sink->cond);
-        sc_mutex_unlock(&sink->mutex);
-    }
+    sc_mutex_lock(&sink->mutex);
+    sink->has_frame = true;
+    sc_cond_signal(&sink->cond);
+    sc_mutex_unlock(&sink->mutex);
 
     return true;
 }
 
 static bool
 sc_frame_sink_shm_frame_sink_open(struct sc_frame_sink *frame_sink,
-                                  const AVCodecContext *ctx) {
+                                  const AVCodecContext *ctx,
+                                  const struct sc_stream_session *session) {
+    (void) session;
     struct sc_frame_sink_shm *sink = DOWNCAST(frame_sink);
     return sc_frame_sink_shm_open(sink, ctx);
 }
@@ -348,11 +346,11 @@ sc_frame_sink_shm_frame_sink_close(struct sc_frame_sink *frame_sink) {
     sc_frame_sink_shm_close(sink);
 }
 
-static bool
+static enum sc_sink_result
 sc_frame_sink_shm_frame_sink_push(struct sc_frame_sink *frame_sink,
                                   const AVFrame *frame) {
     struct sc_frame_sink_shm *sink = DOWNCAST(frame_sink);
-    return sc_frame_sink_shm_push(sink, frame);
+    return sc_frame_sink_shm_push(sink, frame) ? SC_SINK_OK : SC_SINK_KO;
 }
 
 bool
