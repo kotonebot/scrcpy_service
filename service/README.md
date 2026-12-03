@@ -18,15 +18,17 @@
 
 - 新增 `app/src/control_bridge.c/.h`，在 `127.0.0.1:<port>` 接受单个客户端连接，把收到的命令转换成原生 `sc_control_msg` 推入现有 controller。
 - 与窗口鼠标键盘输入**共用同一个控制队列**，线程安全，脚本注入与人工操作可同时进行。
-- 小端二进制协议（1 字节命令 + 载荷）：
+- 使用 **scrcpy 原生控制协议（大端）**，与官方 client→server 消息格式一致，仅暴露 kotonebot 使用的 5 种消息（1 字节 type + 载荷）：
 
-  | 命令 | 值 | 载荷 |
+  | type | 消息 | 载荷 |
   |---|---|---|
-  | TOUCH | 1 | action(1B) + pointer_id(8B) + x(4B) + y(4B) + screen_w(2B) + screen_h(2B) |
-  | KEYCODE | 2 | action(1B) + keycode(4B) + metastate(4B) + repeat(4B) |
-  | TEXT | 3 | length(2B) + UTF-8 字节（1–300B） |
+  | 0 | INJECT_KEYCODE | action(1B) + keycode(4B) + repeat(4B) + metastate(4B) |
+  | 1 | INJECT_TEXT | length(4B) + UTF-8 字节（1–300B） |
+  | 2 | INJECT_TOUCH_EVENT | action(1B) + pointer_id(8B) + x(4B) + y(4B) + w(2B) + h(2B) + pressure(2B) + action_button(4B) + buttons(4B) |
+  | 3 | INJECT_SCROLL_EVENT | x(4B) + y(4B) + w(2B) + h(2B) + hscroll(2B) + vscroll(2B) + buttons(4B) |
+  | 16 | START_APP | length(1B) + 包名（1–255B） |
 
-- `touch` 的 action：`0=DOWN, 1=UP, 2=MOVE`；`keycode` 的 action：`0=DOWN, 1=UP`；通用手指 id 为 `-2`。
+- 字段编码与 `app/src/control_msg.c` 的序列化完全互逆：`pressure = u16/0xffff`，滚动值为 `sc_float_to_i16fp(v/16)` 的定点数。保留指针 id：鼠标 `-1`、通用手指 `-2`、虚拟手指 `-3`。
 
 ### 3. Win64 交叉编译：Docker + GitHub Action
 
@@ -68,12 +70,16 @@ with ScrcpyClient("dist/win64/scrcpy.exe") as c:
     if frame is not None:
         print(frame.shape)    # (height, width, 3)
 
-    w, h = c.size             # 当前视频分辨率（旋转后会变化）
-    c.tap(500, 1200)
-    c.swipe(500, 1800, 500, 600)
-    c.text("hello")
-    c.key(3)                  # Android KEYCODE_HOME
+    c.send_touch_down(500, 1200)
+    c.send_touch_up(500, 1200)
+    c.move(500, 600); c.button_down(); c.button_up()   # 鼠标
+    c.scroll(dy=1)
+    c.type_text("hello")
+    c.key_down("enter"); c.key_up("enter")
+    c.start_app("com.android.settings")
 ```
+
+控制方法签名与 kotonebot 的 `ScrcpyControlChannel` 一致：`send_touch_down/move/up`、`move`、`button_down/up`、`scroll`、`key_down/up`、`type_text`、`start_app`。坐标使用 `c.size` 给出的视频分辨率。
 
 构造参数：
 
@@ -117,7 +123,7 @@ python test_frame_sink_shm.py --name test --save out.mp4  # 保存为视频
 
 ### 3.2 控制桥
 
-按 2.1 启动带 `--control-tcp-port` 的 scrcpy 后，用 `ScrcpyClient` 发送 tap / swipe / key / text 命令，观察设备响应。
+按 2.1 启动带 `--control-tcp-port` 的 scrcpy 后，用 `ScrcpyClient` 发送触摸（含多点）、鼠标按键、滚轮、按键、文本、start-app 命令，观察设备响应。
 
 ### 3.3 构建 Windows 二进制
 
