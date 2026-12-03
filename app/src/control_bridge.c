@@ -97,7 +97,7 @@ sc_control_bridge_handle_touch(struct sc_control_bridge *bridge,
         return true;
     }
 
-    uint8_t tail[12];
+    uint8_t tail[10];  // pressure(2) + action_button(4) + buttons(4)
     ok = sc_control_bridge_recv_all(socket, tail, sizeof(tail));
     if (!ok) {
         return false;
